@@ -1,11 +1,12 @@
-
 name: Build Python Studio APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'python-studio-native/**'
+      - 'app/**'
+      - '*.gradle'
+      - 'gradle.properties'
       - '.github/workflows/build-python-studio.yml'
 
 permissions:
@@ -100,14 +101,13 @@ jobs:
         run: |
           set -e
 
-          test -f python-studio-native/settings.gradle
-          test -f python-studio-native/build.gradle
-          test -f python-studio-native/app/build.gradle
+          test -f settings.gradle
+          test -f build.gradle
+          test -f app/build.gradle
 
           echo "Python Studio project files found."
 
       - name: Build Python Studio APK
-        working-directory: python-studio-native
         run: |
           gradle --no-daemon clean assembleDebug
 
@@ -116,7 +116,7 @@ jobs:
         run: |
           set -e
 
-          APK="python-studio-native/app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
 
           test -s "$APK"
 
@@ -127,6 +127,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: python-studio-debug-apk
-          path: python-studio-native/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
