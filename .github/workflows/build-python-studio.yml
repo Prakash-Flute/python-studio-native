@@ -1,3 +1,4 @@
+
 name: Build Python Studio APK
 
 on:
@@ -13,11 +14,15 @@ permissions:
 env:
   JAVA_VERSION: '17'
   GRADLE_VERSION: '8.10.2'
+  ANDROID_API_LEVEL: '35'
+  ANDROID_BUILD_TOOLS: '35.0.0'
 
 jobs:
   build:
     name: Build native Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -28,22 +33,95 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform and build tools
+      - name: Set up Android SDK command-line tools
+        shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          set -e
+
+          ANDROID_HOME="$HOME/android-sdk"
+
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          mkdir -p /tmp/android-cmdline-tools
+
+          curl -fL \
+            "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip" \
+            -o /tmp/android-command-line-tools.zip
+
+          unzip -q /tmp/android-command-line-tools.zip \
+            -d /tmp/android-cmdline-tools
+
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+
+          mv /tmp/android-cmdline-tools/cmdline-tools/* \
+            "$ANDROID_HOME/cmdline-tools/latest/"
+
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+          touch "$ANDROID_HOME/repositories.cfg"
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          chmod +x "$SDKMANAGER"
+
+          set +o pipefail
+          yes | "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" \
+            --licenses
+          set -o pipefail
+
+          "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Verify Android SDK
+        shell: bash
+        run: |
+          set -e
+
+          echo "Android SDK: $ANDROID_HOME"
+
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            --sdk_root="$ANDROID_HOME" \
+            --list_installed
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.10.2
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - name: Build signed debug APK
+      - name: Verify project files
+        shell: bash
+        run: |
+          set -e
+
+          test -f python-studio-native/settings.gradle
+          test -f python-studio-native/build.gradle
+          test -f python-studio-native/app/build.gradle
+
+          echo "Python Studio project files found."
+
+      - name: Build Python Studio APK
         working-directory: python-studio-native
-        run: gradle --no-daemon clean assembleDebug
+        run: |
+          gradle --no-daemon clean assembleDebug
+
+      - name: Verify APK
+        shell: bash
+        run: |
+          set -e
+
+          APK="python-studio-native/app/build/outputs/apk/debug/app-debug.apk"
+
+          test -s "$APK"
+
+          echo "APK successfully generated."
+          ls -lh "$APK"
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
