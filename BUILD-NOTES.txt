@@ -1,0 +1,3 @@
+Build output: app/build/outputs/apk/debug/app-debug.apk
+This is a native Android project. It is not a precompiled APK.
+The GitHub Actions workflow is at the parent add-on package root.
